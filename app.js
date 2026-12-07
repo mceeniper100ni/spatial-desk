@@ -1,77 +1,102 @@
 import { FilesetResolver, HandLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
-const $=s=>document.querySelector(s), video=$("#camera"), canvas=$("#handCanvas"), ctx=canvas.getContext("2d");
-const layer=$("#windowLayer"), radial=$("#radial"), status=$("#trackingStatus"), hint=$("#hint");
-let stream=null, handTask=null, running=false, facing="environment", menuOpen=false, lastVideoTime=-1;
-let lastOpen=0, pinchWas=false, dragTarget=null, lastPinch={x:0,y:0}, selected=null, drawMode=false, drawColor="#43d8ff", strokes=[], currentStroke=null;
-const appDefs=[
- ["video","▶","YouTube"],["music","♫","Music"],["stocks","▥","Markets"],["weather","☀","Weather"],
- ["clock","◷","Clock"],["notes","✎","Notes"],["browser","◎","Browser"],["games","🎮","Games"],
- ["draw","✚","Draw"],["settings","⚙","Settings"],["files","▤","Files"],["close","×","Close"]
-];
-function resizeCanvas(){canvas.width=innerWidth*devicePixelRatio;canvas.height=innerHeight*devicePixelRatio;ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0)}
-addEventListener("resize",resizeCanvas);resizeCanvas();
-function showMenu(){menuOpen=true;radial.classList.remove("hidden");radial.innerHTML="";
- const r=radial.getBoundingClientRect(),cx=140,cy=140;
- appDefs.forEach((a,i)=>{let ang=(-Math.PI/2)+(i*Math.PI*2/appDefs.length),x=cx+108*Math.cos(ang)-21.5,y=cy+108*Math.sin(ang)-21.5;
- let b=document.createElement("button");b.className="radial-btn";b.textContent=a[1];b.title=a[2];b.style.left=x+"px";b.style.top=y+"px";b.style.background=["#e94b54","#239f70","#2b78d8","#ff9b24","#e8498f","#697b91","#19a5bd","#7847df","#d39a19","#586779","#f0781c","#242936"][i];
- b.addEventListener("click",()=>runApp(a[0]));radial.append(b)});
+
+const video=document.querySelector("#camera"), canvas=document.querySelector("#overlay"), ctx=canvas.getContext("2d");
+const statusEl=document.querySelector("#status"), cursor=document.querySelector("#cursor"), radial=document.querySelector("#radial");
+const welcome=document.querySelector("#welcome"), toastEl=document.querySelector("#toast");
+let landmarker=null, stream=null, running=false, lastVideoTime=-1, pinchWas=false, openPalmSince=0, palmLatched=false, lastMenuToggle=0, activeDrag=null, selectedWindow=null, twoHandBase=null, toastTimer=null;
+
+function toast(msg){toastEl.textContent=msg;toastEl.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastEl.classList.remove("show"),1800)}
+function resize(){canvas.width=innerWidth*devicePixelRatio;canvas.height=innerHeight*devicePixelRatio;ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0)}
+addEventListener("resize",resize);resize();
+
+async function start(){
+ try{
+  statusEl.textContent="Loading hand tracking…";
+  if(!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access needs HTTPS. Open the GitHub Pages https link.");
+  const vision=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const model="https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+  try{landmarker=await HandLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:model,delegate:"GPU"},runningMode:"VIDEO",numHands:2});}
+  catch(gpuError){console.warn("GPU delegate unavailable; trying CPU",gpuError);landmarker=await HandLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:model,delegate:"CPU"},runningMode:"VIDEO",numHands:2});}
+  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:"user",width:{ideal:1280},height:{ideal:720}}});
+  video.srcObject=stream;await video.play();running=true;welcome.classList.add("hidden");cursor.style.display="block";statusEl.textContent="Hand control active";toast("Show one hand to the camera");requestAnimationFrame(loop);
+ }catch(e){statusEl.textContent="Could not start";toast(e.message||"Camera or hand tracking failed");console.error(e)}
 }
-function hideMenu(){menuOpen=false;radial.classList.add("hidden")}
-$("#menuToggle").onclick=()=>menuOpen?hideMenu():showMenu();
-function makeWindow(type,title,html){
- let el=document.createElement("section");el.className="app-window";el.dataset.type=type;el.style.left=(8+Math.random()*20)+"%";el.style.top=(18+Math.random()*24)+"%";
- el.innerHTML=`<div class="window-head"><span>${title}</span><div class="actions"><button data-act="min">−</button><button data-act="close">×</button></div></div><div class="window-body">${html}</div>`;
- layer.append(el);selectWindow(el);
- el.querySelector('[data-act="close"]').onclick=()=>el.remove();
- el.querySelector('[data-act="min"]').onclick=()=>{let body=el.querySelector(".window-body");body.classList.toggle("hidden");el.style.height=body.classList.contains("hidden")?"36px":"300px"};
- el.addEventListener("pointerdown",()=>selectWindow(el));return el;
-}
-function selectWindow(el){document.querySelectorAll(".app-window").forEach(w=>w.classList.remove("selected"));selected=el;el.classList.add("selected");el.style.zIndex=String(Date.now()%100000)}
-function runApp(type){
- hideMenu();let existing=[...document.querySelectorAll(".app-window")].find(w=>w.dataset.type===type);if(existing){selectWindow(existing);return}
- let content="";
- if(type==="video")content=`<iframe src="https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
- else if(type==="music")content=`<div class="placeholder"><div style="font-size:42px">♫</div><b>Music player</b><p>Open Spotify in a browser or use its official app. Embedded playback may require login and may be restricted.</p><button onclick="window.open('https://open.spotify.com','_blank')">OPEN SPOTIFY</button></div>`;
- else if(type==="stocks")content=`<iframe src="https://www.tradingview.com/widgetembed/?symbol=NSE%3ANIFTY&interval=60&hidesidetoolbar=1&symboledit=1&saveimage=1&toolbarbg=101522&theme=dark&style=1&timezone=Asia%2FKolkata" allowfullscreen></iframe>`;
- else if(type==="weather")content=`<div class="placeholder"><div class="weather-temp" id="weatherTemp">--°</div><b id="weatherDesc">Weather</b><p id="weatherPlace">Getting local forecast…</p></div>`;
- else if(type==="clock")content=`<div class="placeholder"><div class="bigtime" id="clockTime">--:--</div><b id="clockDate"></b><p>Local device time</p></div>`;
- else if(type==="draw") {drawMode=true;$("#drawTools").classList.remove("hidden");content=`<div class="placeholder"><b>Draw mode enabled</b><p>Pinch and move your index finger to annotate the camera view.</p></div>`}
- else if(type==="notes")content=`<textarea style="width:100%;height:100%;background:#111827;color:white;border:1px solid #ffffff30;border-radius:10px;padding:10px" placeholder="Write a note…"></textarea>`;
- else if(type==="browser")content=`<div class="placeholder"><div style="font-size:35px">◎</div><b>Web browser</b><button onclick="window.open('https://www.google.com','_blank')">OPEN GOOGLE</button></div>`;
- else if(type==="games")content=`<div class="placeholder"><div style="font-size:40px">🎮</div><b>Games</b><p>Launch a web game in your browser.</p><button onclick="window.open('https://poki.com','_blank')">OPEN GAMES</button></div>`;
- else if(type==="files")content=`<div class="placeholder"><b>Phone files</b><p>Use Android's file picker or Files app. Browser sandbox cannot browse all phone storage.</p><button onclick="window.open('content://com.android.externalstorage.documents/document/primary%3A','_self')">OPEN FILES</button></div>`;
- else if(type==="settings")content=`<div class="placeholder"><b>Gesture settings</b><p>Keep camera 0.5–1.5 m from your hand. Use bright, even lighting.</p><label><input type="checkbox" id="mirrorToggle"> Mirror camera preview</label><p>Gesture controls are experimental.</p></div>`;
- else if(type==="close"){document.querySelectorAll(".app-window").forEach(w=>w.remove());return}
- let el=makeWindow(type,appDefs.find(a=>a[0]===type)?.[2]||type,content);
- if(type==="clock"){let tick=()=>{let d=new Date();let t=el.querySelector("#clockTime");if(t)t.textContent=d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});let dt=el.querySelector("#clockDate");if(dt)dt.textContent=d.toLocaleDateString([], {weekday:"long",day:"numeric",month:"short"})};tick();setInterval(tick,1000)}
- if(type==="weather")getWeather(el);
-}
-async function getWeather(el){try{let p=await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(res,rej,{timeout:8000}));let u=`https://api.open-meteo.com/v1/forecast?latitude=${p.coords.latitude}&longitude=${p.coords.longitude}&current=temperature_2m,weather_code&timezone=auto`;let d=await(await fetch(u)).json();let temp=el.querySelector("#weatherTemp"),desc=el.querySelector("#weatherDesc"),place=el.querySelector("#weatherPlace");if(temp)temp.textContent=Math.round(d.current.temperature_2m)+"°C";if(desc)desc.textContent=weatherText(d.current.weather_code);if(place)place.textContent="Current local conditions"}catch(e){let p=el.querySelector("#weatherPlace");if(p)p.textContent="Allow location permission to load weather."}}
-function weatherText(c){return c===0?"Clear sky":c<4?"Partly cloudy":c<50?"Fog / mist":c<70?"Rain":c<80?"Snow":"Showers / storm"}
-$("#startCamera").onclick=startCamera;$("#flipCamera").onclick=async()=>{facing=facing==="environment"?"user":"environment";if(running){stopCamera();await startCamera()}};
-$("#helpButton").onclick=()=>$("#help").classList.toggle("hidden");document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>$("#"+b.dataset.close).classList.add("hidden"));
-async function startCamera(){try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:facing,width:{ideal:1280},height:{ideal:720}}});video.srcObject=stream;video.style.display="block";await video.play();hint.classList.add("hidden");$("#startCamera").textContent="CAMERA ON";running=true;status.textContent="Loading hand tracking…";
- const vision=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
- handTask=await HandLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",delegate:"GPU"},runningMode:"VIDEO",numHands:2});
- status.textContent="Hand tracking ready";requestAnimationFrame(loop);
- }catch(e){status.textContent="Camera / tracking error";hint.classList.remove("hidden");hint.textContent="Could not start camera or hand tracking. Use Chrome, allow camera permission and open this app over HTTPS. "+e.message}}
-function stopCamera(){running=false;if(stream)stream.getTracks().forEach(t=>t.stop());video.style.display="none";$("#startCamera").textContent="START CAMERA";status.textContent="Camera off"}
+document.querySelector("#startBtn").onclick=start;document.querySelector("#startBig").onclick=start;
+document.querySelector("#helpBtn").onclick=()=>document.querySelector("#helpDialog").showModal();
+document.querySelector("#closeHelp").onclick=()=>document.querySelector("#helpDialog").close();
+
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
-function loop(){if(!running)return; if(video.currentTime!==lastVideoTime&&handTask){lastVideoTime=video.currentTime;let res=handTask.detectForVideo(video,performance.now());processHands(res)}requestAnimationFrame(loop)}
-function processHands(res){ctx.clearRect(0,0,innerWidth,innerHeight);let hands=res.landmarks||[];status.textContent=hands.length?`${hands.length} hand${hands.length>1?"s":""} detected`:"Show your hand";
- hands.forEach(lm=>drawHand(lm));if(!hands.length){pinchWas=false;dragTarget=null;return}
- const h=hands[0],thumb=h[4],index=h[8],palm=h[0],x=(index.x)*innerWidth,y=index.y*innerHeight,pinch=dist(thumb,index)<.055;
- const open=dist(h[8],h[0])>.23&&dist(h[12],h[0])>.23&&dist(h[16],h[0])>.21&&dist(h[20],h[0])>.19;
- if(open&&!pinch&&Date.now()-lastOpen>1100){lastOpen=Date.now();menuOpen?hideMenu():showMenu()}
- if(pinch&&!pinchWas){let target=document.elementFromPoint(x,y);if(target?.closest(".radial-btn"))target.click();else{let w=target?.closest(".app-window");if(w){selectWindow(w);dragTarget=w;lastPinch={x,y}}else if(drawMode){currentStroke=[];strokes.push(currentStroke)}}}
- if(pinch&&pinchWas&&dragTarget){let dx=x-lastPinch.x,dy=y-lastPinch.y;dragTarget.style.left=(dragTarget.offsetLeft+dx)+"px";dragTarget.style.top=(dragTarget.offsetTop+dy)+"px";lastPinch={x,y}}
- if(pinch&&pinchWas&&drawMode&&currentStroke){currentStroke.push({x,y});drawStrokes()}
- if(!pinch&&pinchWas){dragTarget=null;currentStroke=null}
- pinchWas=pinch;
- if(hands.length>1&&selected){let d=dist(hands[0][4],hands[1][4]);if(!window._twoStart)window._twoStart={d,w:selected.offsetWidth,h:selected.offsetHeight};let s=Math.max(.65,Math.min(1.8,d/(window._twoStart.d||d)));selected.style.width=Math.max(210,window._twoStart.w*s)+"px";selected.style.height=Math.max(170,window._twoStart.h*s)+"px"}else window._twoStart=null;
+function fingerUp(lm,tip,pip){return lm[tip].y<lm[pip].y}
+function palmOpen(lm){return fingerUp(lm,8,6)&&fingerUp(lm,12,10)&&fingerUp(lm,16,14)&&fingerUp(lm,20,18)}
+function screenPoint(lm){return {x:(1-lm[8].x)*innerWidth,y:lm[8].y*innerHeight}}
+function updateCursor(p,pinching){cursor.style.left=p.x+"px";cursor.style.top=p.y+"px";cursor.classList.toggle("pinching",pinching)}
+function hit(p){return document.elementFromPoint(p.x,p.y)}
+function startPinch(p){
+ const el=hit(p);
+ const head=el?.closest(".window-head");
+ if(head){const win=head.closest(".window");selectedWindow=win;const r=win.getBoundingClientRect();activeDrag={win,dx:p.x-r.left,dy:p.y-r.top};}
+ else {activeDrag=null;}
 }
-function drawHand(lm){const links=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];ctx.strokeStyle="#eaf7ff";ctx.lineWidth=2;links.forEach(([a,b])=>{ctx.beginPath();ctx.moveTo(lm[a].x*innerWidth,lm[a].y*innerHeight);ctx.lineTo(lm[b].x*innerWidth,lm[b].y*innerHeight);ctx.stroke()});lm.forEach((p,i)=>{ctx.beginPath();ctx.fillStyle=i===8?"#44dcff":"#ffffff";ctx.arc(p.x*innerWidth,p.y*innerHeight, i===8?5:2.5,0,Math.PI*2);ctx.fill()})}
-$("#drawTools").querySelectorAll("[data-color]").forEach(b=>b.onclick=()=>drawColor=b.dataset.color);
-$("#undoDraw").onclick=()=>{strokes.pop();drawStrokes()};$("#clearDraw").onclick=()=>{strokes=[];drawStrokes()};$("#finishDraw").onclick=()=>{drawMode=false;$("#drawTools").classList.add("hidden");currentStroke=null};
-function drawStrokes(){ctx.clearRect(0,0,innerWidth,innerHeight);for(const s of strokes){ctx.beginPath();ctx.strokeStyle=drawColor;ctx.lineWidth=4;ctx.lineCap="round";s.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke()}}
-if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});
+function movePinch(p){
+ if(activeDrag){const r=activeDrag.win.getBoundingClientRect();let x=Math.max(4,Math.min(innerWidth-r.width-4,p.x-activeDrag.dx));let y=Math.max(64,Math.min(innerHeight-r.height-4,p.y-activeDrag.dy));activeDrag.win.style.left=x+"px";activeDrag.win.style.top=y+"px";}
+}
+function endPinch(p){
+ if(activeDrag){activeDrag=null;return}
+ const el=hit(p);if(!el)return;
+ const btn=el.closest("button");if(btn){btn.click();return}
+ const clickable=el.closest("a,[role=button]");if(clickable)clickable.click();
+}
+function toggleMenu(){if(Date.now()-lastMenuToggle<1000)return;lastMenuToggle=Date.now();radial.classList.toggle("hidden");toast(radial.classList.contains("hidden")?"Menu closed":"Menu opened")}
+function loop(){
+ if(!running)return;
+ if(video.currentTime!==lastVideoTime){
+  lastVideoTime=video.currentTime;
+  const result=landmarker.detectForVideo(video,performance.now());
+  ctx.clearRect(0,0,innerWidth,innerHeight);
+  const hands=result.landmarks||[];
+  if(hands.length){
+   const lm=hands[0],p=screenPoint(lm),pinching=dist(lm[4],lm[8])<0.055,open=palmOpen(lm);
+   updateCursor(p,pinching);
+   // Draw hand skeleton as a simple fingertip marker and palm dot.
+   ctx.fillStyle="#62eaff";ctx.beginPath();ctx.arc(p.x,p.y,5,0,Math.PI*2);ctx.fill();
+   if(pinching&&!pinchWas)startPinch(p);
+   if(pinching)movePinch(p);
+   if(!pinching&&pinchWas)endPinch(p);
+   pinchWas=pinching;
+   if(open){if(!openPalmSince)openPalmSince=performance.now();if(performance.now()-openPalmSince>650)toggleMenu();}
+   else openPalmSince=0;
+   if(hands.length===2){
+    const a=screenPoint(hands[0]),b=screenPoint(hands[1]),span=Math.hypot(a.x-b.x,a.y-b.y);
+    const bothPinch=dist(hands[0][4],hands[0][8])<.055&&dist(hands[1][4],hands[1][8])<.055;
+    if(bothPinch&&selectedWindow){if(!twoHandBase)twoHandBase={span,width:selectedWindow.getBoundingClientRect().width};let w=Math.max(220,Math.min(innerWidth*.92,twoHandBase.width*span/twoHandBase.span));selectedWindow.style.width=w+"px";}
+    else twoHandBase=null;
+   }else twoHandBase=null;
+   statusEl.textContent=hands.length===2?"2 hands detected":"1 hand detected";
+  }else{cursor.style.display="none";statusEl.textContent="Show your hand";pinchWas=false;openPalmSince=0;activeDrag=null;twoHandBase=null}
+ }
+ requestAnimationFrame(loop);
+}
+
+document.querySelectorAll("[data-app]").forEach(b=>b.addEventListener("click",()=>{radial.classList.add("hidden");openApp(b.dataset.app)}));
+function makeWindow(title,html){
+ const win=document.createElement("section");win.className="window";win.style.left=(8+Math.random()*22)+"%";win.style.top=(13+Math.random()*22)+"%";
+ win.innerHTML=`<div class="window-head"><b>${title}</b><button aria-label="Close">×</button></div><div class="window-body">${html}</div>`;
+ win.querySelector(".window-head button").onclick=()=>win.remove();
+ document.querySelector("#desktop").append(win);selectedWindow=win;return win;
+}
+function openApp(name){
+ const apps={
+ notes:["Notes",'<textarea placeholder="Write something…"></textarea>'],
+ clock:["Clock",`<h1 id="clockFace">--:--:--</h1><p>Local device time</p>`],
+ browser:["Web launcher",'<p>Open a website in a new tab:</p><input id="webUrl" placeholder="https://example.com"><button id="goWeb">Open website</button>'],
+ youtube:["YouTube",'<p>Open YouTube in a new tab. Some videos block embedding inside apps.</p><button id="ytGo">Open YouTube</button>'],
+ weather:["Weather",'<p>Weather needs your location permission and an internet connection.</p><button id="weatherGo">Get local weather</button><div id="weatherResult"></div>'],
+ help:["Hand gestures",'<p><b>Point:</b> index finger moves the cursor.</p><p><b>Pinch:</b> thumb and index finger click.</p><p><b>Grab:</b> pinch a title bar and move.</p><p><b>Open palm:</b> toggles menu.</p><p><b>Two-hand pinch:</b> experimental resize.</p>']
+ };
+ const [title,html]=apps[name]||apps.help;const w=makeWindow(title,html);
+ if(name==="clock"){const face=w.querySelector("#clockFace");const tick=()=>{if(!face.isConnected)return;face.textContent=new Date().toLocaleTimeString();setTimeout(tick,500)};tick()}
+ if(name==="browser")w.querySelector("#goWeb").onclick=()=>{let u=w.querySelector("#webUrl").value.trim();if(u&&!/^https?:\/\//i.test(u))u="https://"+u;if(u)window.open(u,"_blank","noopener")}
+ if(name==="youtube")w.querySelector("#ytGo").onclick=()=>window.open("https://www.youtube.com/","_blank","noopener");
+ if(name==="weather")w.querySelector("#weatherGo").onclick=async()=>{const out=w.querySelector("#weatherResult");out.textContent="Finding location…";try{const pos=await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(res,rej,{timeout:10000}));const {latitude,longitude}=pos.coords;const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m`);const d=await r.json();out.textContent=`${d.current.temperature_2m}°C · feels ${d.current.apparent_temperature}°C · humidity ${d.current.relative_humidity_2m}% · wind ${d.current.wind_speed_10m} km/h`}catch(e){out.textContent="Could not get weather: "+e.message}}
+}
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));

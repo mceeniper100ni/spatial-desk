@@ -1,10 +1,9 @@
 {
-  "name": "Spatial Desk",
-  "short_name": "Spatial Desk",
-  "start_url": "./",
-  "display": "standalone",
-  "background_color": "#070910",
-  "theme_color": "#090b12",
-  "orientation": "portrait",
-  "icons": []
+ "name":"Spatial Desk",
+ "short_name":"Spatial Desk",
+ "start_url":"./",
+ "display":"standalone",
+ "background_color":"#080d18",
+ "theme_color":"#080d18",
+ "orientation":"landscape"
 }

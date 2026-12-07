@@ -1,33 +1,63 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#090b12"><meta name="description" content="Phone-based spatial workspace with hand gesture controls">
-<link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#080d18">
 <title>Spatial Desk</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="cameraStage">
-  <video id="camera" autoplay playsinline muted></video>
-  <canvas id="handCanvas"></canvas>
-  <div id="topbar"><span class="brand">◈ SPATIAL DESK</span><span id="trackingStatus">Camera off</span><button id="menuToggle">MENU</button></div>
-  <div id="hint" class="glass">Tap <b>START</b>, allow camera access, then show your hand to the camera.</div>
-  <div id="windowLayer"></div>
-  <div id="radial" class="hidden"></div>
-  <div id="drawTools" class="glass hidden">
-    <button data-color="#7df16b" class="swatch green"></button><button data-color="#ffd34d" class="swatch yellow"></button><button data-color="#ff4b9a" class="swatch pink"></button><button data-color="#43d8ff" class="swatch cyan"></button>
-    <button id="undoDraw">↶</button><button id="clearDraw">Clear</button><button id="finishDraw">Done</button>
+<video id="camera" autoplay playsinline muted></video>
+<div id="shade"></div>
+<canvas id="overlay"></canvas>
+
+<header id="topbar">
+  <div class="brand">◈ SPATIAL DESK</div>
+  <div id="status">Camera off</div>
+  <button id="startBtn" class="primary">Start camera</button>
+  <button id="helpBtn">How to use</button>
+</header>
+
+<main id="desktop">
+  <section id="welcome" class="glass">
+    <h1>Your hands are the controller.</h1>
+    <p>Start the camera, hold one hand in view, then use your index finger as a pointer.</p>
+    <button class="primary" id="startBig">Start hand control</button>
+    <small>Works best in bright, even lighting with your whole hand visible.</small>
+  </section>
+</main>
+
+<div id="radial" class="glass hidden">
+  <div class="radial-title">SPATIAL MENU</div>
+  <div class="app-grid">
+    <button data-app="notes">✎<span>Notes</span></button>
+    <button data-app="clock">◷<span>Clock</span></button>
+    <button data-app="browser">◎<span>Web</span></button>
+    <button data-app="youtube">▶<span>YouTube</span></button>
+    <button data-app="weather">☼<span>Weather</span></button>
+    <button data-app="help">? <span>Gestures</span></button>
   </div>
-  <div id="bottomControls"><button id="startCamera" class="primary">START CAMERA</button><button id="flipCamera">FLIP</button><button id="helpButton">GESTURES</button></div>
-  <div id="help" class="glass hidden">
-    <button class="close" data-close="help">×</button><h3>Hand controls</h3>
-    <p><b>Point:</b> aim your index finger at a button.</p>
-    <p><b>Pinch:</b> touch thumb + index finger to click.</p>
-    <p><b>Pinch and hold:</b> move a floating window.</p>
-    <p><b>Two-hand pinch:</b> resize the selected window.</p>
-    <p><b>Open palm:</b> show / hide the radial menu.</p>
-    <p class="small">Keep your hand visible and well lit. Gesture controls are experimental.</p>
-  </div>
+  <p class="hint">Pinch to select · Open palm to close</p>
 </div>
+
+<div id="cursor"><span></span></div>
+<div id="toast"></div>
+
+<dialog id="helpDialog">
+  <h2>Hand controls</h2>
+  <ul>
+    <li><b>Point:</b> move your index finger to move the blue cursor.</li>
+    <li><b>Pinch:</b> touch thumb and index finger to click.</li>
+    <li><b>Grab:</b> pinch a window's title bar and move your hand.</li>
+    <li><b>Open palm:</b> hold all five fingers open to toggle the menu.</li>
+    <li><b>Two hands:</b> pinch with both hands and move them apart/together to resize the selected window (experimental).</li>
+  </ul>
+  <p>Keep your hand 30–80 cm from the camera. Avoid backlighting.</p>
+  <button id="closeHelp" class="primary">Got it</button>
+</dialog>
+
 <script type="module" src="app.js"></script>
-</body></html>
+</body>
+</html>
