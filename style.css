@@ -1,0 +1,31 @@
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#070910;color:#f5f7ff;font-family:Inter,system-ui,Arial}
+#cameraStage{position:relative;width:100vw;height:100dvh;overflow:hidden;background:radial-gradient(ellipse at center,#1c2433,#070910)}
+#camera,#handCanvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#camera{display:none}#handCanvas{pointer-events:none;z-index:4}
+#topbar{position:absolute;z-index:10;top:env(safe-area-inset-top,8px);left:10px;right:10px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.brand,.glass,#topbar button,#bottomControls button{background:#101522c9;border:1px solid #ffffff24;backdrop-filter:blur(16px);box-shadow:0 8px 30px #0005}
+.brand{font-size:11px;letter-spacing:2px;padding:10px 12px;border-radius:18px;font-weight:800}
+#trackingStatus{font-size:11px;color:#9caac1;background:#101522c9;padding:9px 12px;border-radius:18px}
+button{color:#fff;border:1px solid #ffffff25;background:#1b2231;border-radius:14px;padding:10px 13px;font-weight:700}
+button:active{transform:scale(.96)}#topbar button{font-size:11px;border-radius:20px}
+#hint{position:absolute;z-index:3;top:22%;left:50%;transform:translateX(-50%);width:min(86%,360px);padding:15px;border-radius:18px;text-align:center;font-size:13px;color:#d9e2f3}
+.glass{background:#101522d9;border:1px solid #ffffff25;backdrop-filter:blur(18px);box-shadow:0 12px 35px #0007;border-radius:18px}
+#windowLayer{position:absolute;inset:0;z-index:3;pointer-events:none}
+.app-window{position:absolute;left:8%;top:24%;width:84%;height:36%;min-width:210px;min-height:170px;max-width:94%;max-height:65%;border:1px solid #8da2c755;border-radius:17px;background:#0b101de8;backdrop-filter:blur(20px);box-shadow:0 16px 45px #0009;overflow:hidden;pointer-events:auto;touch-action:none}
+.app-window.selected{border:1px solid #51dfff;box-shadow:0 0 0 1px #51dfff55,0 18px 50px #000b}
+.window-head{height:36px;background:#1b2434d9;display:flex;align-items:center;justify-content:space-between;padding:0 10px;font-size:12px;font-weight:800;letter-spacing:.3px}
+.window-head .actions{display:flex;gap:5px}.window-head button{padding:3px 8px;border-radius:9px;font-size:12px}
+.window-body{height:calc(100% - 36px);overflow:auto;padding:9px;font-size:12px;color:#d8e2f3}
+.window-body iframe{width:100%;height:100%;border:0;border-radius:9px;background:#080b12}
+.window-body .placeholder{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:9px;color:#cbd6e8}
+.bigtime{font-size:30px;font-weight:800}.weather-temp{font-size:32px;font-weight:800}
+#radial{position:absolute;z-index:8;width:280px;height:280px;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none}
+#radial:before{content:"";position:absolute;inset:35px;border:1px solid #ffffff28;border-radius:50%;background:#0c122488;backdrop-filter:blur(8px)}
+.radial-btn{position:absolute;width:43px;height:43px;border-radius:50%;padding:0;display:grid;place-items:center;font-size:18px;border:2px solid #ffffff45;box-shadow:0 4px 18px #0008;pointer-events:auto}
+#drawTools{position:absolute;z-index:9;left:8px;top:40%;display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:22px}
+.swatch{width:30px;height:30px;border-radius:50%;padding:0}.green{background:#7df16b}.yellow{background:#ffd34d}.pink{background:#ff4b9a}.cyan{background:#43d8ff}
+#bottomControls{position:absolute;z-index:10;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:10px;right:10px;display:flex;justify-content:center;gap:8px}
+#bottomControls button{font-size:11px;border-radius:18px}.primary{background:#147eaa;border-color:#50dfff}
+#help{position:absolute;z-index:15;left:5%;right:5%;top:18%;padding:20px;max-height:65%;overflow:auto}#help h3{margin:0 0 12px}#help p{font-size:13px;line-height:1.5;margin:8px 0}.small{color:#9eacc1;font-size:11px!important}.close{float:right}
+.hidden{display:none!important}
+@media(min-width:700px){.app-window{width:420px;height:300px}.app-window[data-type="stocks"]{left:52%;top:20%}.app-window[data-type="video"]{left:5%;top:20%}}
